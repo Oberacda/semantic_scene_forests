@@ -91,7 +91,8 @@ Jinja2 templates live in `resources/{instance,meta}/*.j2`. At runtime they are l
   a dependent step runs only if its predecessor succeeded. An object deleted meanwhile is skipped.
 - **Completion and failures**: mark only input nodes, leaving new concepts pending. Return
   `TaskResult` errors for malformed model output so remaining tasks continue; throw technical
-  failures to abort the run, keep failed inputs pending, and retry at the next background tick.
+  failures to abort the run and keep failed inputs pending. The background attribution loop skips
+  a failed object for the rest of the tick and retries it at the next one.
 
 ## Build
 

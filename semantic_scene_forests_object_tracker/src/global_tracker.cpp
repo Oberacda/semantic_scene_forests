@@ -29,6 +29,7 @@
 #include "global_tracker.hpp"
 
 #include <algorithm>
+#include <tuple>
 
 #include <rclcpp/logging.hpp>
 
@@ -142,7 +143,8 @@ std::optional<ArbiterRequest> GlobalTracker::createFrom(const Tracklet& tracklet
     }
   }
   std::optional<ArbiterRequest> check;
-  if (arbiter_enabled)
+  // Without crops (add_observations without images) there is nothing to check the label against.
+  if (arbiter_enabled && tracklet.crops && !tracklet.crops->empty())
   {
     m_held.insert(track->track_id);
     check.emplace();
@@ -348,9 +350,11 @@ void GlobalTracker::applyResult(const ArbiterResult& result, const object_tracke
     labels.merge(b->labels());
     const auto SURVIVOR = merge(result.a_id, result.b_id);
     m_accepted_labels[SURVIVOR].merge(labels);
-    if (!result.label.empty())
+    if (!result.label.empty() && find(SURVIVOR)->setDecidedLabel(result.label))
     {
-      find(SURVIVOR)->setDecidedLabel(result.label);
+      // The graph takes a class only at node creation; a decided label is written explicitly.
+      // A missing node (held or deleted) is fine.
+      std::ignore = m_graph->setObjectClass(static_cast<int64_t>(SURVIVOR), result.label);
     }
     return;
   }

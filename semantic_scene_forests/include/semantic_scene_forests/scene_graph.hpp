@@ -127,6 +127,8 @@ public:
   [[nodiscard]] SEMANTIC_SCENE_FORESTS_PUBLIC std::expected<void, SceneGraphError>
   setObjectClass(int64_t id, const std::string& class_name) noexcept;
 
+  //! Both check and trim the label like findOrAddConcept (INVALID_LABEL otherwise); several
+  //! concepts may share a label.
   [[nodiscard]] SEMANTIC_SCENE_FORESTS_PUBLIC std::expected<int64_t, SceneGraphError>
   addConceptNodeWithId(int64_t id, const std::string& label) noexcept;
 
@@ -150,6 +152,13 @@ public:
   //! concept is removed again.
   [[nodiscard]] SEMANTIC_SCENE_FORESTS_PUBLIC std::expected<ConceptLookup, SceneGraphError>
   addConceptEdge(int64_t source_id, const std::string& relation, const std::string& label) noexcept;
+
+  //! Adds the edge source_id --relation--> concept(label), creating the concept if absent; one
+  //! transaction, so no pruning can slip in between lookup and edge. An edge that already exists
+  //! counts as success. If the edge is rejected (cycle, unknown source), a concept created by
+  //! this call is removed again.
+  [[nodiscard]] SEMANTIC_SCENE_FORESTS_PUBLIC std::expected<ConceptLookup, SceneGraphError>
+  linkConcept(int64_t source_id, const std::string& relation, const std::string& label) noexcept;
 
   //! Sets workers[worker].processed on an object or concept.
   [[nodiscard]] SEMANTIC_SCENE_FORESTS_PUBLIC std::expected<void, SceneGraphError>

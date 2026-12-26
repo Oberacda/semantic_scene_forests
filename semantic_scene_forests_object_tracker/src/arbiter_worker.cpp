@@ -30,7 +30,9 @@
 
 #include <algorithm>
 #include <chrono>
+#include <exception>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 #include <cv_bridge/cv_bridge.hpp>
@@ -158,7 +160,19 @@ void ArbiterWorker::run(const std::stop_token& stop)
       queue.pop_front();
       m_busy = true;
     }
-    auto result = decide(m_decide, m_format, m_model, request);
+    ArbiterResult result{.label_check       = request.label_check,
+                         .stale_replacement = request.stale_replacement,
+                         .a_id              = request.a_id,
+                         .b_id              = request.b_id};
+    // An escaping exception would terminate the process; report it as a failed decision.
+    try
+    {
+      result = decide(m_decide, m_format, m_model, request);
+    }
+    catch (const std::exception& e)
+    {
+      result.error = std::string("arbiter: ") + e.what();
+    }
     const std::scoped_lock LOCK{m_mutex};
     m_busy = false;
     if (stop.stop_requested())

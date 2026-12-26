@@ -133,11 +133,6 @@ void SceneGraphPlugin::initPlugin(qt_gui_cpp::PluginContext& context)
           &SceneGraphPlugin::onSceneGraphReceived,
           Qt::QueuedConnection);
   connect(this,
-          &SceneGraphPlugin::visualsReceived,
-          this,
-          &SceneGraphPlugin::onVisualsReceived,
-          Qt::QueuedConnection);
-  connect(this,
           &SceneGraphPlugin::actionFeedback,
           this,
           &SceneGraphPlugin::onActionFeedback,
@@ -267,23 +262,6 @@ void SceneGraphPlugin::onSceneGraphReceived()
   }
 }
 
-void SceneGraphPlugin::onVisualsReceived(qint64 object_id)
-{
-  std::vector<sensor_msgs::msg::Image> images;
-  {
-    std::scoped_lock lock{m_mutex};
-    if (auto it = m_visuals_cache.find(object_id); it != m_visuals_cache.end())
-    {
-      images = it->second;
-    }
-  }
-  if (object_id != m_selected_object_id)
-  {
-    return;
-  }
-  m_image_panel->showImages(object_id, m_selected_object_class, images);
-}
-
 void SceneGraphPlugin::onNodeSelected(qint64 node_id, bool is_object)
 {
   if (!is_object)
@@ -369,11 +347,16 @@ void SceneGraphPlugin::requestVisuals(int64_t object_id)
           images.push_back(img);
         }
       }
-      {
-        std::scoped_lock lock{m_mutex};
-        m_visuals_cache[object_id] = std::move(images);
-      }
-      emit visualsReceived(static_cast<qint64>(object_id));
+      // Hand the images to the UI thread; a response for a deselected object is dropped.
+      QMetaObject::invokeMethod(
+        this,
+        [this, object_id, images = std::move(images)]() {
+          if (object_id == m_selected_object_id)
+          {
+            m_image_panel->showImages(object_id, m_selected_object_class, images);
+          }
+        },
+        Qt::QueuedConnection);
     });
   // NOLINTEND(performance-unnecessary-value-param)
 }

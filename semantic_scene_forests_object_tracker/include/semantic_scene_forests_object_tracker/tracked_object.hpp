@@ -30,6 +30,7 @@
 
 #include <cstdint>
 #include <deque>
+#include <map>
 #include <optional>
 #include <set>
 #include <string>
@@ -124,7 +125,7 @@ private:
   double m_bbox_size_alpha;
   int m_confirmation_threshold;
 
-  std::unordered_map<std::string, int> m_class_history;
+  std::map<std::string, int> m_class_history; // ordered: vote ties resolve the same way every time
   std::unordered_map<std::string, int> m_class_id_map;
   std::optional<std::string> m_decided_label;
   std::set<std::string> m_decided_over;

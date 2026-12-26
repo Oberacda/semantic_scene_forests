@@ -218,7 +218,7 @@ void SceneGraphDisplay::reset()
 {
   rviz_common::Display::reset();
   clearVisuals();
-  // Redrawn by retryIncompleteRender() once TF is back; an unchanged graph is not republished.
+  // Redrawn by retryIncompleteRender() once TF is back, or by the next scene_graph message.
   m_render_incomplete = !m_last_objects.empty();
   // Note: We do NOT reset action state here — reset() fires on every topic/frame change
   // and would wipe the progress bar mid-action. Action state is only reset when
@@ -372,8 +372,8 @@ void SceneGraphDisplay::updateObjectNodes(
       rviz_rendering::Shape::Cube, scene_manager_, m_object_nodes_node);
     shape->setPosition(WORLD_POS);
     shape->setScale(BBOX_SCALE);
-    // TODO: the manager publishes on change only, so ages and stale fading refresh only when a
-    // new scene_graph arrives; add a redraw timer if static scenes need live ages.
+    // Ages and stale fading refresh with every scene_graph message (the manager publishes at a
+    // fixed rate).
     const auto AGE    = ageSeconds(obj, NOW);
     auto object_color = COLOR;
     if (AGE && *AGE > STALE_AFTER)
@@ -559,8 +559,8 @@ void SceneGraphDisplay::sendGoal(const rclcpp_action::Client<RunWorker>::SharedP
     return;
   }
 
-  // Wait for action server with timeout
-  if (!client->wait_for_action_server(std::chrono::seconds(2)))
+  // No waiting: this runs on the GUI thread.
+  if (!client->action_server_is_ready())
   {
     if (m_status_label)
     {
@@ -737,9 +737,8 @@ void SceneGraphDisplay::resetActionState()
 
 void SceneGraphDisplay::retryIncompleteRender()
 {
-  // The manager publishes only on change, so objects skipped for missing TF (e.g. the latched
-  // graph arriving before any TF right after startup) are retried here instead of waiting for the
-  // next scene_graph.
+  // Objects skipped for missing TF (e.g. the latched graph arriving before any TF right after
+  // startup, or after reset()) are retried here instead of waiting for the next scene_graph.
   // ponytail: retries every second for as long as an object stays unresolvable (e.g. a stamp
   // older than the TF cache with a moving fixed frame); rate-limit if the redraw cost shows.
   if (m_render_incomplete)
@@ -885,7 +884,7 @@ void SceneGraphDisplay::requestObjectVisuals(int64_t object_id)
   }
   auto ros_node = ros_node_abstraction->get_raw_node();
 
-  if (!m_get_visuals_client->wait_for_service(std::chrono::seconds(2)))
+  if (!m_get_visuals_client->service_is_ready()) // no waiting on the GUI thread
   {
     RCLCPP_WARN(ros_node->get_logger(), "Service /get_object_visuals not available");
     return;
@@ -1071,7 +1070,7 @@ void SceneGraphDisplay::deleteObject(int64_t object_id)
   }
   auto ros_node = ros_node_abstraction->get_raw_node();
 
-  if (!m_delete_object_client->wait_for_service(std::chrono::milliseconds(500)))
+  if (!m_delete_object_client->service_is_ready()) // no waiting on the GUI thread
   {
     RCLCPP_WARN(ros_node->get_logger(), "delete_object service not available");
     setStatusStd(rviz_common::properties::StatusProperty::Warn,
