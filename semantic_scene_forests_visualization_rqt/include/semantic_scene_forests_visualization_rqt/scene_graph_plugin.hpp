@@ -86,7 +86,6 @@ public:
 
 signals:
   void sceneGraphReceived();
-  void visualsReceived(qint64 object_id);
   void actionFeedback(unsigned current, unsigned total, QString status);
   void actionFinished(bool success, QString message);
   void queryInspected(QVector<qint64> ids, QString status);
@@ -94,7 +93,6 @@ signals:
 
 private slots:
   void onSceneGraphReceived();
-  void onVisualsReceived(qint64 object_id);
   void onActionFeedback(unsigned current, unsigned total, const QString& status);
   void onActionFinished(bool success, const QString& message);
   void onNodeSelected(qint64 node_id, bool is_object);
@@ -135,7 +133,6 @@ private:
   mutable std::mutex m_mutex;
   semantic_scene_forests_msgs::msg::SceneGraph::ConstSharedPtr m_latest_scene_graph_msg;
   std::shared_ptr<fzi::semantic_scene_forests::SceneGraph> m_latest_scene_graph;
-  std::unordered_map<int64_t, std::vector<sensor_msgs::msg::Image>> m_visuals_cache;
 
   // Last graph applied to the view; differs from m_latest_scene_graph when the user has
   // not yet pressed the refresh button.

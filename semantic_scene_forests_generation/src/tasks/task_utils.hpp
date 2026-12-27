@@ -110,7 +110,7 @@ inline std::expected<json, std::string> parseJsonObject(const std::string& conte
 }
 
 //! Writes `source --relation--> label --is_type_of--> root` for every string in `labels`. Each
-//! step is its own atomic addConceptEdge: a rejected label (invalid, cycle, unknown source) is
+//! step is its own atomic linkConcept: a rejected label (invalid, cycle, unknown source) is
 //! logged and skipped, and the is_type_of step runs only if its predecessor succeeded. An edge
 //! that already exists counts as success. Errors only if `labels` is not a bounded array, before
 //! anything is written.
@@ -132,44 +132,17 @@ applyLabels(fzi::semantic_scene_forests::SceneGraph& graph,
   const auto LINK = [&](int64_t source,
                         const std::string& edge_relation,
                         const std::string& label) -> std::optional<int64_t> {
-    // Links `source` to an existing concept; an edge that is already there counts as success.
-    const auto ATTACH = [&](int64_t concept_id) -> std::expected<int64_t, SceneGraphError> {
-      const auto EDGE = graph.addEdge(source, concept_id, edge_relation);
-      if (EDGE || EDGE.error().kind == SceneGraphErrorKind::EDGE_ALREADY_EXISTS)
-      {
-        return concept_id;
-      }
-      return std::unexpected(EDGE.error());
-    };
-    std::expected<int64_t, SceneGraphError> result =
-      std::unexpected(SceneGraphError::graphEditingFailed("unreachable"));
-    if (const auto EXISTING = graph.findConcept(label))
+    const auto LINKED = graph.linkConcept(source, edge_relation, label);
+    if (LINKED)
     {
-      result = ATTACH(*EXISTING);
-    }
-    else if (const auto ADDED = graph.addConceptEdge(source, edge_relation, label); ADDED)
-    {
-      result = ADDED->id;
-    }
-    else if (const auto RACED = graph.findConcept(label);
-             RACED && ADDED.error().kind == SceneGraphErrorKind::NODE_ALREADY_EXISTS)
-    {
-      result = ATTACH(*RACED); // another writer created the concept meanwhile
-    }
-    else
-    {
-      result = std::unexpected(ADDED.error());
-    }
-    if (result)
-    {
-      return *result;
+      return LINKED->id;
     }
     RCLCPP_WARN(logger,
                 "Skipping '%s' --%s--> '%s': %s",
                 std::to_string(source).c_str(),
                 edge_relation.c_str(),
                 label.c_str(),
-                result.error().message.c_str());
+                LINKED.error().message.c_str());
     return std::nullopt;
   };
 

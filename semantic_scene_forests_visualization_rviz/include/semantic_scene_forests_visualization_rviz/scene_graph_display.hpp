@@ -151,8 +151,8 @@ private:
   rviz_common::properties::BoolProperty* m_show_labels_property{nullptr};
   rviz_common::properties::FloatProperty* m_stale_after_property{nullptr};
   rviz_common::properties::RosTopicProperty* m_scene_graph_topic_property{nullptr};
-  // Fixed, not a property: scene_graph is latched and published only on change, so a volatile
-  // subscription (e.g. restored from an old .rviz) would miss an unchanged graph entirely.
+  // Fixed, not a property: matches the manager's latched publisher, so the last graph arrives
+  // at once even from an old .rviz that stored another QoS.
   // NOLINTNEXTLINE(readability-identifier-naming): deliberately const; naming rule clashes
   const rclcpp::QoS m_scene_graph_qos_profile{rclcpp::QoS(1).reliable().transient_local()};
 

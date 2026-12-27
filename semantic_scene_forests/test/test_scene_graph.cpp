@@ -845,3 +845,35 @@ TEST(SceneGraphTest, MovedGraphOutlivesSource)
   EXPECT_TRUE(assigned.hasEdge(OBJ, RED, "has_color"));
   EXPECT_TRUE(assigned.addEdge(OBJ, assigned.addConceptNode("x").value(), "is").has_value());
 }
+
+TEST(SceneGraphTest, LinkConceptFindsOrCreatesAndRollsBack)
+{
+  SceneGraph graph;
+  const auto OBJ = graph.allocateId();
+  ASSERT_TRUE(graph.addObject({.id = OBJ, .class_name = "cup"}).has_value());
+
+  const auto FIRST = graph.linkConcept(OBJ, "has_color", " red ");
+  ASSERT_TRUE(FIRST.has_value());
+  EXPECT_TRUE(FIRST->created);
+  // Same label again: same concept, the existing edge counts as success.
+  const auto AGAIN = graph.linkConcept(OBJ, "has_color", "red");
+  ASSERT_TRUE(AGAIN.has_value());
+  EXPECT_EQ(AGAIN->id, FIRST->id);
+  EXPECT_FALSE(AGAIN->created);
+  EXPECT_EQ(graph.getEdges().size(), 1U);
+
+  // A rejected edge (unknown source) leaves no new concept behind.
+  EXPECT_FALSE(graph.linkConcept(999, "has_color", "blue").has_value());
+  EXPECT_FALSE(graph.findConcept("blue").has_value());
+}
+
+TEST(SceneGraphTest, AddConceptNodeValidatesAndTrimsLabel)
+{
+  SceneGraph graph;
+  const auto ID = graph.addConceptNode(" red ");
+  ASSERT_TRUE(ID.has_value());
+  EXPECT_EQ(graph.findConcept("red"), *ID);
+  const auto EMPTY = graph.addConceptNodeWithId(50, "  ");
+  ASSERT_FALSE(EMPTY.has_value());
+  EXPECT_EQ(EMPTY.error().kind, SceneGraphErrorKind::INVALID_LABEL);
+}

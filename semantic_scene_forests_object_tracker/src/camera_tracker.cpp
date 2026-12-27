@@ -294,10 +294,20 @@ CameraTracker::process(const vision_msgs::msg::Detection2DArray& det2d_msg,
   }
 
   // ── Upright crops for observed confirmed tracks ──────────────────────────
+  // The graph keeps at most one crop per crop_replace_min_interval_seconds: skip the rest.
+  const auto CROP_INTERVAL =
+    rclcpp::Duration::from_seconds(params.crop_replace_min_interval_seconds);
   const cv::Mat UPRIGHT = detail::rotateImage(image, m_rotation);
   for (size_t d = 0; d < detections.size(); ++d)
   {
     if (det_to_track[d] < 0 || !m_tracks[det_to_track[d]]->confirmed)
+    {
+      continue;
+    }
+    const auto& stored = m_tracks[det_to_track[d]]->getCrops();
+    if (!stored.empty() &&
+        rclcpp::Time(image_msg.header.stamp) - rclcpp::Time(stored.back()->header.stamp) <
+          CROP_INTERVAL)
     {
       continue;
     }

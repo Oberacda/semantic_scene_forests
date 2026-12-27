@@ -230,14 +230,16 @@ std::expected<int64_t, SceneGraphError>
 SceneGraph::addConceptNodeWithId(const int64_t id, const std::string& label) noexcept
 {
   const std::unique_lock LOCK(m_mutex);
-  return addConceptUnlocked(id, label);
+  const auto CLEAN = conceptLabel(label);
+  return CLEAN ? addConceptUnlocked(id, *CLEAN) : std::unexpected(CLEAN.error());
 }
 
 std::expected<int64_t, SceneGraphError>
 SceneGraph::addConceptNode(const std::string& label) noexcept
 {
   const std::unique_lock LOCK(m_mutex);
-  return addConceptUnlocked(allocateId(), label);
+  const auto CLEAN = conceptLabel(label);
+  return CLEAN ? addConceptUnlocked(allocateId(), *CLEAN) : std::unexpected(CLEAN.error());
 }
 
 std::expected<int64_t, SceneGraphError>
@@ -332,6 +334,31 @@ std::expected<ConceptLookup, SceneGraphError> SceneGraph::addConceptEdge(
     return std::unexpected(edge.error());
   }
   return ConceptLookup{.id = *added, .created = true};
+}
+
+std::expected<ConceptLookup, SceneGraphError> SceneGraph::linkConcept(
+  const int64_t source_id,
+  // NOLINTNEXTLINE(bugprone-easily-swappable-parameters): relation vs. label, both free text
+  const std::string& relation,
+  const std::string& label) noexcept
+{
+  const std::unique_lock LOCK(m_mutex);
+  const auto LOOKUP = findOrAddConceptUnlocked(label);
+  if (!LOOKUP)
+  {
+    return LOOKUP;
+  }
+  if (auto edge = addEdgeUnlocked(source_id, LOOKUP->id, relation);
+      !edge && edge.error().kind != SceneGraphErrorKind::EDGE_ALREADY_EXISTS)
+  {
+    if (LOOKUP->created)
+    {
+      // A fresh concept has no edges, so removing it cannot fail or touch other data.
+      [[maybe_unused]] const auto REMOVED = removeNodeUnlocked(LOOKUP->id);
+    }
+    return std::unexpected(edge.error());
+  }
+  return LOOKUP;
 }
 
 // NOLINTNEXTLINE(bugprone-exception-escape): allocation failure terminates, by design

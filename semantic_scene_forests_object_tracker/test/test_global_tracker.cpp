@@ -53,7 +53,9 @@ Tracklet tracklet(const std::string& camera,
                   .size       = Eigen::Vector3d::Constant(size),
                   .class_name = label,
                   .score      = 0.9,
-                  .crops      = nullptr};
+                  // One crop: label checks only run for tracklets that have something to show.
+                  .crops = std::make_shared<const std::vector<CropPtr>>(
+                    1, std::make_shared<sensor_msgs::msg::CompressedImage>())};
 }
 
 ArbiterResult
@@ -203,6 +205,7 @@ TEST_F(GlobalTrackerTest, SameAnswerMergesAndLinksTheOtherLabelWithoutAsking)
                                         tracklet("rear", 1, 10, 0.05, "chair")};
   const auto REQUESTS = pairRequests(cycle(TRACKLETS, {}, true));
   ASSERT_EQ(REQUESTS.size(), 1U);
+  ASSERT_TRUE(m_graph->addObject({.id = 1, .class_name = "chair"})); // survivor, already written
   cycle(TRACKLETS,
         {ArbiterResult{.a_id               = REQUESTS[0].a_id,
                        .b_id               = REQUESTS[0].b_id,
@@ -213,6 +216,9 @@ TEST_F(GlobalTrackerTest, SameAnswerMergesAndLinksTheOtherLabelWithoutAsking)
         true);
   ASSERT_EQ(m_global.tracks().size(), 1U);
   EXPECT_EQ(m_global.tracks()[0]->class_name, "box");
+  // The decided label reaches the node that is already in the graph.
+  EXPECT_EQ(std::get<fzi::semantic_scene_forests::ObjectNode>(*m_graph->findNode(1)).class_name,
+            "box");
   // A third camera reports the other label: linked by the recorded decision, no new request.
   auto more = TRACKLETS;
   more.push_back(tracklet("left", 7, 11, 0.0, "chair"));
@@ -257,6 +263,15 @@ TEST_F(GlobalTrackerTest, NewTrackIsHeldUntilTheArbiterConfirmsItsLabel)
   EXPECT_EQ(m_global.tracks()[0]->track_id, 1U);
   EXPECT_FALSE(m_global.isHeld(*m_global.tracks()[0]));
   EXPECT_EQ(m_global.stats(m_params).label_rejections, 1U);
+}
+
+TEST_F(GlobalTrackerTest, TrackletWithoutCropsIsNotHeld)
+{
+  auto bare  = tracklet("<manual>", 1, 10, 0.0, "cup");
+  bare.crops = std::make_shared<const std::vector<CropPtr>>(); // add_observations without images
+  EXPECT_TRUE(cycle({bare}, {}, true).empty());                // nothing to check the label on
+  ASSERT_EQ(m_global.tracks().size(), 1U);
+  EXPECT_FALSE(m_global.isHeld(1));
 }
 
 TEST_F(GlobalTrackerTest, RejectedTrackletIsNotRecreatedWhileItLives)

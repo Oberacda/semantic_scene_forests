@@ -111,23 +111,28 @@ void ObjectAttributionWorker::runBackground(const std::stop_token& stop)
   const auto SHOULD_STOP = [&stop] { return stop.stop_requested(); };
   while (m_threads.waitForTick(stop, m_poll_interval))
   {
-    try
+    for (const int64_t ID : pendingObjects())
     {
-      for (const int64_t ID : pendingObjects())
+      if (m_threads.goalActive() || SHOULD_STOP())
       {
-        if (m_threads.goalActive() || describeObject(ID, SHOULD_STOP) == Outcome::STOPPED)
+        break;
+      }
+      // A failing object stays pending for the next tick but must not block the ones after it.
+      try
+      {
+        if (describeObject(ID, SHOULD_STOP) == Outcome::STOPPED)
         {
           break;
         }
       }
-    }
-    catch (const std::exception& e)
-    {
-      RCLCPP_ERROR(m_logger, "Background attribution failed: %s", e.what());
-    }
-    catch (...)
-    {
-      RCLCPP_ERROR(m_logger, "Background attribution failed: unknown exception");
+      catch (const std::exception& e)
+      {
+        RCLCPP_ERROR(m_logger, "Background attribution failed: %s", e.what());
+      }
+      catch (...)
+      {
+        RCLCPP_ERROR(m_logger, "Background attribution failed: unknown exception");
+      }
     }
   }
 }

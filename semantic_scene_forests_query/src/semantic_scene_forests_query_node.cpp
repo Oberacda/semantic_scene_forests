@@ -282,6 +282,7 @@ std::expected<std::string, std::string> SceneGraphQueryNode::inspectObjectVisual
     if (std::chrono::steady_clock::now() >= DEADLINE)
     {
       (void)m_visuals_client->remove_pending_request(future);
+      m_service_errors.increment("/get_object_visuals timed out");
       return std::unexpected{fmt::format("/get_object_visuals timed out for object {}", id)};
     }
   }
@@ -889,17 +890,13 @@ void SceneGraphQueryNode::onConnectivityDiagnostic(
   m_action_errors.report(stat, "Action");
 
   stat.add("LLM endpoint", m_params.server_url);
-  const auto HEALTH = makeClient().isHealthy();
-  stat.add("LLM reachable", HEALTH.has_value());
-  if (!HEALTH)
-  {
-    stat.add("LLM error", HEALTH.error().message);
-  }
 
-  if (!HEALTH)
+  // No live probe here: a blocking HTTP call would stall this node's callbacks while the
+  // endpoint is down. The counters above carry the last LLM failure instead.
+  if (m_llm_errors.count() > 0)
   {
-    stat.summary(diagnostic_msgs::msg::DiagnosticStatus::ERROR,
-                 "LLM endpoint unreachable: " + m_params.server_url);
+    stat.summary(diagnostic_msgs::msg::DiagnosticStatus::WARN,
+                 "LLM errors encountered: " + m_params.server_url);
   }
   else if (!SERVICE_READY)
   {
